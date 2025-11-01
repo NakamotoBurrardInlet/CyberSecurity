@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Real-Time I/O-O/I System Monitor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Roboto+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #e5e7eb; /* Light grey background */
+        }
+        /* Custom scrollbar for the table container */
+        .scroll-container::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        .scroll-container::-webkit-scrollbar-thumb {
+            background-color: #6366f1; /* Indigo thumb */
+            border-radius: 4px;
+        }
+        .scroll-container::-webkit-scrollbar-track {
+            background-color: #d1d5db; /* Lighter track */
+        }
+        .process-row:hover {
+            background-color: #f3f4f6;
+        }
+        .pulse-live {
+            animation: pulse-indigo 1.5s infinite;
+        }
+        @keyframes pulse-indigo {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.6; }
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div id="app" class="max-w-7xl mx-auto bg-white shadow-2xl rounded-2xl overflow-hidden">
+        
+        <!-- Header -->
+        <header class="p-6 bg-gray-800 text-white flex justify-between items-center rounded-t-2xl">
+            <div>
+                <h1 class="text-3xl font-extrabold tracking-tight">Real-Time I/O-O/I Monitor</h1>
+                <p class="mt-1 text-gray-400 text-sm">High-Level CPU, Network, Disk & Process Flow (Live Feed)</p>
+            </div>
+            <div id="status-live" class="flex items-center space-x-2 px-4 py-2 bg-indigo-600 rounded-full text-sm font-semibold shadow-md">
+                <div class="h-3 w-3 bg-green-400 rounded-full pulse-live"></div>
+                <span>Live Feed: Updating...</span>
+            </div>
+        </header>
+
+        <!-- Control Panel -->
+        <div class="p-6 border-b border-gray-200 flex flex-col md:flex-row justify-between items-center space-y-4 md:space-y-0">
+            <button onclick="fetchData()" class="w-full md:w-auto px-6 py-3 bg-indigo-600 text-white font-bold rounded-xl shadow-lg hover:bg-indigo-700 transition duration-300 transform hover:scale-105" id="optimize-button">
+                Optimize Now (Simulated Reset)
+            </button>
+            <a href="/download/csv" target="_blank" class="w-full md:w-auto px-6 py-3 bg-blue-600 text-white font-bold rounded-xl shadow-lg hover:bg-blue-700 transition duration-300 transform hover:scale-105 text-center">
+                Download Report (CSV)
+            </a>
+        </div>
+
+        <!-- System Overview Debug Panel -->
+        <div class="p-6 bg-gray-50 border-b border-gray-200">
+            <h2 class="text-xl font-semibold text-gray-700 mb-4">Debug Security Log & Overview</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                <div class="p-3 bg-white rounded-lg shadow-sm border border-gray-100">
+                    <p class="font-medium text-gray-500">Last Update</p>
+                    <p id="last-update" class="font-mono text-gray-800 mt-1">N/A</p>
+                </div>
+                <div class="p-3 bg-white rounded-lg shadow-sm border border-gray-100">
+                    <p class="font-medium text-gray-500">I/O Debug Status</p>
+                    <p id="io-debug-status" class="font-mono text-green-600 mt-1">High-Level OK</p>
+                </div>
+                <div class="p-3 bg-white rounded-lg shadow-sm border border-gray-100">
+                    <p class="font-medium text-gray-500">Total Metrics</p>
+                    <p id="metric-count" class="font-mono text-gray-800 mt-1">0</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Data Table Container -->
+        <div class="p-6">
+            <div class="scroll-container overflow-x-auto h-[60vh] max-h-[700px] rounded-lg border border-gray-200">
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-gray-100 sticky top-0 shadow-sm">
+                        <tr>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">ID</th>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Process Name / Attribute</th>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Direction</th>
+                            <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Source Segment</th>
+                            <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Real Value</th>
+                            <th class="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">Flow Status (Colorama)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="data-table-body" class="bg-white divide-y divide-gray-100">
+                        <!-- Live data rows will be injected here by JavaScript -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+
+<script>
+    const API_URL = '/api/metrics';
+    const UPDATE_INTERVAL_MS = 3000; // Update every 3 seconds
+
+    // --- Utility Functions ---
+
+    // Simple function to simulate an "optimization" effect client-side (more relevant
+    // to the original conceptual request, though in a real Flask app, this would
+    // trigger a backend process).
+    function optimizeFlow() {
+        const button = document.getElementById('optimize-button');
+        button.disabled = true;
+        button.textContent = 'Optimizing...';
+        document.getElementById('io-debug-status').textContent = 'Optimization Triggered (Backend Simulation)';
+        document.getElementById('io-debug-status').classList.remove('text-green-600');
+        document.getElementById('io-debug-status').classList.add('text-indigo-600');
+
+        setTimeout(() => {
+            fetchData(); // Immediately fetch new data after simulation time
+            button.disabled = false;
+            button.textContent = 'Optimize Now (Simulated Reset)';
+            document.getElementById('io-debug-status').textContent = 'High-Level OK';
+            document.getElementById('io-debug-status').classList.remove('text-indigo-600');
+            document.getElementById('io-debug-status').classList.add('text-green-600');
+        }, 1000); // 1 second simulation delay
+    }
+
+    // --- Data Fetching and Rendering ---
+
+    async function fetchData(retries = 3) {
+        const statusDiv = document.getElementById('status-live');
+        const spinner = statusDiv.querySelector('div');
+        
+        statusDiv.classList.add('bg-orange-500');
+        statusDiv.classList.remove('bg-indigo-600');
+        statusDiv.querySelector('span').textContent = 'Fetching Data...';
+
+        try {
+            const response = await fetch(API_URL);
+
+            if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+            }
+
+            const data = await response.json();
+            renderTable(data);
+            
+            // Update status panel
+            document.getElementById('last-update').textContent = new Date().toLocaleTimeString();
+            document.getElementById('metric-count').textContent = data.length;
+            
+            statusDiv.classList.remove('bg-orange-500');
+            statusDiv.classList.add('bg-indigo-600');
+            statusDiv.querySelector('span').textContent = 'Live Feed: Updating...';
+
+        } catch (error) {
+            console.error("Error fetching data:", error);
+            if (retries > 0) {
+                // Exponential backoff retry logic
+                await new Promise(resolve => setTimeout(resolve, (4 - retries) * 1000));
+                return fetchData(retries - 1);
+            } else {
+                statusDiv.classList.remove('bg-orange-500');
+                statusDiv.classList.add('bg-red-600');
+                statusDiv.querySelector('span').textContent = 'LIVE FEED ERROR';
+                document.getElementById('io-debug-status').textContent = 'API Connection Failed';
+                document.getElementById('io-debug-status').classList.remove('text-green-600');
+                document.getElementById('io-debug-status').classList.add('text-red-600');
+            }
+        }
+    }
+
+    function renderTable(data) {
+        const tbody = document.getElementById('data-table-body');
+        tbody.innerHTML = ''; // Clear existing rows
+
+        data.forEach(p => {
+            // Determine text color based on the background color provided by the Flask app
+            let textColor = 'text-white';
+            if (p.color.includes('yellow') || p.color.includes('lime')) {
+                textColor = 'text-gray-900';
+            }
+
+            const row = document.createElement('tr');
+            row.classList.add('process-row', 'transition-colors', 'duration-150');
+            row.innerHTML = `
+                <td class="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900">${p.id}</td>
+                <td class="px-4 py-3 whitespace-normal text-sm text-gray-700 font-mono">${p.name}</td>
+                <td class="px-4 py-3 whitespace-nowrap text-xs font-semibold text-indigo-500">${p.direction}</td>
+                <td class="px-4 py-3 whitespace-nowrap text-sm text-gray-500">${p.source}</td>
+                <td class="px-4 py-3 whitespace-nowrap text-sm text-right font-bold">
+                    <span class="font-mono text-gray-800">${p.value}</span>
+                    <span class="text-xs text-gray-500 ml-1">${p.unit}</span>
+                </td>
+                <td class="px-4 py-3 whitespace-nowrap text-sm text-center">
+                    <span class="inline-flex px-3 py-1 rounded-full font-semibold leading-tight ${p.color} ${textColor} shadow-md">
+                        ${p.status}
+                    </span>
+                </td>
+            `;
+            tbody.appendChild(row);
+        });
+    }
+
+    // --- Initialization ---
+    
+    // Start the live data feed loop
+    let intervalId;
+    function init() {
+        fetchData();
+        if (intervalId) clearInterval(intervalId); // Clear any old intervals
+        intervalId = setInterval(fetchData, UPDATE_INTERVAL_MS);
+    }
+
+    window.onload = init;
+
+</script>
+
+</body>
+</html>
